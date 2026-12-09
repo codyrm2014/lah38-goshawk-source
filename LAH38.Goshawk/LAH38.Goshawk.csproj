@@ -1,0 +1,186 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>codyrm2014.lah38goshawk</AssemblyName>
+    <RootNamespace>LAH38.Goshawk</RootNamespace>
+    <Product>LAH-38 Goshawk</Product>
+    <Version>0.1.0</Version>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>portable</DebugType>
+    <!-- Assembly-CSharp pulls in Mirage, which binds a different System.IO.Compression
+         than netstandard2.1 reference assemblies. Harmless at runtime: the game
+         supplies its own. Demote the unresolvable-conflict warning to a message. -->
+    <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <!-- Explicit, because the dev-telemetry build adds a SECOND intermediate
+         directory under obj/ and MSBuild computes its default exclude list from
+         the pre-override paths: without this the generated AssemblyInfo.cs of
+         both configurations get globbed into one compile and every assembly
+         attribute is reported duplicated (CS0579). -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <!--
+    ============================================================================
+    THE TELEMETRY OVERLAY IS COMPILED OUT UNLESS ASKED FOR, BY NAME
+    ============================================================================
+    This project's design spec and the owner's ruling: "we will not be
+    shipping those readouts in a public build but it will be nice for testing."
+
+      dotnet build -c Release                             -> RELEASE. No overlay
+                                                             code in the assembly
+                                                             at all.
+      dotnet build -c Release -p:GoshawkTelemetry=true    -> DEV. Overlay in.
+
+    Three mechanisms, belt and braces, because "off by default" is one forgotten
+    commit away from shipping:
+
+      1. GOSHAWK_TELEMETRY is defined ONLY here, ONLY on opt-in. Every line of
+         TelemetryModel.cs and TelemetryOverlay.cs and the config/hotkey block in
+         Plugin.cs is inside that #if, so the release assembly contains no
+         telemetry type, no KeyboardShortcut registration and no OnGUI method.
+      2. THE ARTIFACTS ARE NAMED APART ON DISK. A dev build is
+         codyrm2014.lah38goshawk.DEVTELEMETRY.dll in bin/DevTelemetry/, so it
+         cannot be mistaken for the release DLL, cannot be copied over it by
+         accident, and is immediately obvious in a plugins folder listing.
+      3. A release-gate check reads the built artifact's METADATA and fails on
+         any of the four forbidden shapes; a companion test runs
+         it against both builds and requires PASS on release and FAIL on dev. A
+         gate that has never failed has never been tested.
+  -->
+  <PropertyGroup Condition="'$(GoshawkTelemetry)' == 'true'">
+    <DefineConstants>$(DefineConstants);GOSHAWK_TELEMETRY</DefineConstants>
+    <AssemblyName>codyrm2014.lah38goshawk.DEVTELEMETRY</AssemblyName>
+    <!-- OutputPath / IntermediateOutputPath, not their Base* forms: the Base*
+         properties are consumed by Microsoft.Common.props before this file's
+         PropertyGroups are evaluated, so overriding them here earns MSB3539 and
+         is silently ignored by NuGet. -->
+    <OutputPath>bin\DevTelemetry\</OutputPath>
+    <IntermediateOutputPath>obj\DevTelemetry\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <!--
+    Assemblies are referenced in place from the local game install. Nothing is
+    copied into this repository and nothing is committed, in line with this
+    project's decompilation policy.
+    Referencing the installed BepInEx and Unity assemblies instead of NuGet
+    guarantees we compile against exactly the versions that load at runtime.
+
+    Override the game location if Steam put it elsewhere:
+      dotnet build -c Release -p:NuclearOptionDir="D:/SteamLibrary/steamapps/common/Nuclear Option"
+  -->
+  <PropertyGroup>
+    <NuclearOptionDir Condition="'$(NuclearOptionDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</NuclearOptionDir>
+    <NoManaged>$(NuclearOptionDir)\NuclearOption_Data\Managed</NoManaged>
+    <NoBepInEx>$(NuclearOptionDir)\BepInEx\core</NoBepInEx>
+  </PropertyGroup>
+
+  <Target Name="VerifyGamePath" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(NoManaged)\UnityEngine.CoreModule.dll')"
+           Text="Nuclear Option not found at '$(NuclearOptionDir)'. Pass -p:NuclearOptionDir=... with the correct path." />
+    <Error Condition="!Exists('$(NoBepInEx)\BepInEx.dll')"
+           Text="BepInEx not found at '$(NoBepInEx)'. Install BepInEx 5 into the game folder first." />
+  </Target>
+
+  <ItemGroup>
+    <Reference Include="BepInEx">
+      <HintPath>$(NoBepInEx)\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(NoBepInEx)\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(NoManaged)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(NoManaged)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(NoManaged)\UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Game code. Read-only reference for interop; never redistributed. -->
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(NoManaged)\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!--
+      Aircraft derives from Unit, which derives from Mirage's
+      NetworkBehaviour, so touching ANY inherited Component member on an
+      Aircraft (`aircraft.transform`) needs Mirage on the reference path or the
+      compiler reports CS0012 plus a misleading "Aircraft does not contain a
+      definition for 'transform'". Reference only, never copied.
+    -->
+    <Reference Include="Mirage">
+      <HintPath>$(NoManaged)\Mirage.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!--
+      For the rocket pipper: the impact mark is drawn by cloning an existing HUD
+      Image and an existing HUD TextMeshProUGUI, so the plugin needs the uGUI
+      and TextMesh Pro assemblies on the reference path. Reference only, never
+      copied - the game supplies both at runtime.
+    -->
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(NoManaged)\UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!--
+      For the SystemStatus canvas growth feature: finds the TacScreen canvas's own
+      RectTransform via GetComponentInChildren<Canvas>() to measure the
+      canvas floor. `Canvas` lives in UnityEngine.UIModule, a different
+      assembly from UnityEngine.UI (which only carries the uGUI component
+      types - GridLayoutGroup, Image, etc). Reference only, never copied.
+    -->
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(NoManaged)\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(NoManaged)\Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!--
+      TELEMETRY OVERLAY (dev builds only, but referenced unconditionally - a
+      reference costs nothing in the release assembly because the compiler emits
+      no AssemblyRef for an assembly no compiled-in code touches):
+        UnityEngine.IMGUIModule   - GUI / GUIStyle / GUIContent / Event, for OnGUI
+        UnityEngine.InputLegacyModule - UnityEngine.Input, which BepInEx's
+                                    KeyboardShortcut.IsDown() reads
+        UnityEngine.TextRenderingModule - Font.CreateDynamicFontFromOSFont, which
+                                    is how the overlay gets a MONOSPACE face;
+                                    Unity's built-in GUI font is proportional and
+                                    would undo every fixed-width guarantee
+        Rewired_Core              - GameManager.playerInput is a Rewired.Player
+                                    and is the only place the RAW stick exists.
+                                    Aircraft.GetInputs() has already been
+                                    overwritten by the FBW filter by the time
+                                    anything outside FixedUpdate can read it.
+      Reference only, never copied; the game supplies all four at runtime.
+    -->
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(NoManaged)\UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(NoManaged)\UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(NoManaged)\UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Rewired_Core">
+      <HintPath>$(NoManaged)\Rewired_Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
