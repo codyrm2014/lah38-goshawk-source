@@ -227,7 +227,9 @@ namespace LAH38.Goshawk
 
         private static readonly Dictionary<int, Track> _tracks = new Dictionary<int, Track>();
         private static bool _broken;
+#if GOSHAWK_TELEMETRY
         private static int _emits;
+#endif
 
         /// <summary>
         /// ⚠ THE ARITHMETIC IS NOT HERE. Every rule lives in
@@ -561,6 +563,17 @@ namespace LAH38.Goshawk
 
         private static void Emit(int id, Track t, float now)
         {
+            // *** RELEASE: this entire diagnostic line (measured at ~1.3 KB
+            // x 720 emits/hour/AI Goshawk = ~930 KB/hour/aircraft, without
+            // ever having been load-tested against more than one airborne
+            // AI Goshawk) is compiled OUT below. `Sample`/`SampleApplied`
+            // above still run in full in BOTH configs - they feed nothing
+            // back into `AiCollective.Limit` (the actual clamp, a different
+            // file) and cost nothing to keep computing; only the log OUTPUT
+            // is removed.
+#if !GOSHAWK_TELEMETRY
+            return;
+#else
             if (GoshawkPlugin.Log == null) return;
             _emits++;
             GoshawkPlugin.Log.LogInfo(
@@ -661,6 +674,7 @@ namespace LAH38.Goshawk
                 + " mass=" + t.PeakMass.ToString("0")
                 // the symmetry figure beside the severity figure
                 + " | LATERAL " + t.PeakLateral);
+#endif
         }
 
         private static void Purge(float now)
@@ -682,6 +696,7 @@ namespace LAH38.Goshawk
         /// </summary>
         internal static string Banner()
         {
+#if GOSHAWK_TELEMETRY
             return "[ai-collective-telemetry] ARMED. One line per AI Goshawk every "
                    + EmitIntervalSec.ToString("0") + " s on the two engine collective "
                    + "paths. GREP THIS EXACT TOKEN. boresightPeakDown is the raw "
@@ -693,9 +708,24 @@ namespace LAH38.Goshawk
                    + "PRE-limiter demand was steeper. ZERO LINES with AI Goshawks "
                    + "airborne means the instrument did not run - not that the lever "
                    + "never moved.";
+#else
+            // *** RELEASE: the per-5s-per-aircraft Emit() line below is
+            // compiled OUT (see Emit()) - this banner must say so rather than
+            // repeat the DEV-build "ARMED" claim, which would be a lie in
+            // this config (measured at ~1.3 KB/line x 720 lines/hour/AI
+            // Goshawk = ~930 KB/hour/aircraft if it were armed here). The
+            // clamp itself (AiCollective.Limit) is UNCHANGED and still runs;
+            // only this diagnostic's log OUTPUT is gone.
+            return "[ai-collective-telemetry] DISABLED in this RELEASE build - "
+                   + "compiled out. The clamp this instrument "
+                   + "watches (AiCollective.Limit) is unaffected; only the per-5s "
+                   + "diagnostic log line is gone.";
+#endif
         }
 
+#if GOSHAWK_TELEMETRY
         /// <summary>For the fixture: how many lines have been emitted.</summary>
         internal static int EmitCount => _emits;
+#endif
     }
 }

@@ -33,7 +33,7 @@ namespace LAH38.Goshawk
     {
         public const string PluginGuid = "codyrm2014.lah38goshawk";
         public const string PluginName = "LAH-38 Goshawk";
-        public const string PluginVersion = "0.1.0";
+        public const string PluginVersion = "0.1.1";
 
         /// <summary>
         /// How many engine methods this plugin MUST have patched by the end of

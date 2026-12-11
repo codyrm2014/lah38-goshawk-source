@@ -222,7 +222,10 @@ namespace LAH38.Goshawk
             + "AutoAim ran 691/692 samples at coefficient 1.0 behind a 7 m gate";
 
         // ---- the deepest event, and the counters the report quotes ----------
-        internal static int Samples, EmittedLines;
+        internal static int Samples;
+#if GOSHAWK_TELEMETRY
+        internal static int EmittedLines;
+#endif
         internal static int RollSaturatedFrames, RollNearSatFrames;
         internal static int ThrottleSatHighFrames, ThrottleSatLowFrames;
         internal static int DroopRelayFrames;
@@ -232,7 +235,9 @@ namespace LAH38.Goshawk
         internal static float DeepestVs = 0f;        // most negative vertical speed seen
         internal static string DeepestLine = "(no event yet)";
 
+#if GOSHAWK_TELEMETRY
         private static float _lastEmit = -999f;
+#endif
         private static bool _bannerDone;
         private static bool _broken;
 
@@ -255,6 +260,7 @@ namespace LAH38.Goshawk
         /// </summary>
         internal static string Banner()
         {
+#if GOSHAWK_TELEMETRY
             return LogTag + " ARMED. One line per AI Goshawk every "
                    + EmitIntervalSec.ToString("0") + " s on BOTH attack paths, plus one on "
                    + "every new deepest descent. GREP THIS EXACT TOKEN; it is NOT the "
@@ -273,6 +279,20 @@ namespace LAH38.Goshawk
                    + "base Autopilot class, for every helicopter the game ships. ZERO LINES "
                    + "with AI Goshawks airborne means the instrument did not run, not that "
                    + "nothing happened.";
+#else
+            // *** RELEASE: both the periodic SampleCore() line below and
+            // FeedRollEvent()'s [roll-event] line are compiled OUT - measured
+            // at ~2.3 KB/line x 720 lines/hour/AI Goshawk (~1.6 MB/hour) for
+            // the periodic line ALONE, before any roll events. This is a
+            // dev-only derivation instrument, not a release diagnostic
+            // anyone downstream needs - AiCollective.Limit and
+            // AiSpeedCap.Apply (the actual clamp/cap/droop-floor) are a
+            // DIFFERENT file each and are completely unaffected.
+            return LogTag + " and [roll-event] are DISABLED in this RELEASE build - "
+                   + "compiled out. The bounds this instrument watched "
+                   + "(AiCollective.Limit, AiSpeedCap's speed cap/droop floor) are in "
+                   + "different files and are unaffected.";
+#endif
         }
 
         /// <summary>
@@ -377,6 +397,16 @@ namespace LAH38.Goshawk
 
                 st.RollEvents++;
                 AiSpeedCapRules.RollEventsClosed++;
+                // *** RELEASE: everything from here to the [roll-event]
+                // Log.LogInfo call below is compiled OUT. The two counters
+                // just above are NOT gated - `AiSpeedCap.Report()` (a
+                // separate, low-volume, release-visible end-of-sortie line)
+                // reads `RollEventsClosed` and must keep counting correctly
+                // in Release. Only this file's own high-volume per-event
+                // diagnostic line is removed.
+#if !GOSHAWK_TELEMETRY
+                return;
+#else
                 if (GoshawkPlugin.Log == null) return;
 
                 var ld = AiCollectiveLoadout.Read(ac);
@@ -524,6 +554,7 @@ namespace LAH38.Goshawk
                     + "with a chin turret or a centreline pod under-reported by the whole "
                     + "mount. Fixed; `mounts=` now names every station's store so "
                     + "gun-armed and missile-armed can be compared AT MATCHED MASS)");
+#endif
             }
             catch (Exception e)
             {
@@ -825,6 +856,18 @@ namespace LAH38.Goshawk
 
             if (newDeepest) DeepestLine = line;
 
+            // *** RELEASE: the periodic [descent-roll] Log.LogInfo call
+            // below is compiled OUT - this was a previously-flagged
+            // UNCONDITIONAL logger. Measured at ~2.3 KB/line x up to 720
+            // lines/hour/AI Goshawk if armed = ~1.6 MB/hour/aircraft from
+            // this line alone. Every read above (droop/vrs/roll-PID terms,
+            // the per-frame counters) still runs in BOTH configs; this is a
+            // dev-only derivation instrument, not a release diagnostic, and
+            // nothing it computes feeds back into AiSpeedCap's actual speed
+            // cap/droop floor (a different file) or AiCollective's clamp.
+#if !GOSHAWK_TELEMETRY
+            return;
+#else
             if (GoshawkPlugin.Log == null) return;
             // ⚠ the interval alone, PER AIRCRAFT. `newDeepest` is NOT in
             // this condition any more - see the block above; it is what made the
@@ -843,6 +886,7 @@ namespace LAH38.Goshawk
                 // bounds occurs cannot be distinguished from a bound that was
                 // never registered.
                 + "  || " + AiSpeedCap.Report());
+#endif
         }
 
         /// <summary>
