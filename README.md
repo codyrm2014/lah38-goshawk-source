@@ -1,9 +1,11 @@
-# LAH-38 Goshawk — Plugin Source
+# LAH-38 Goshawk — Plugin Source & Releases
 
-This repository contains **only the C# plugin source** (the Harmony-patch
-behaviour code, run under BepInEx) for the **LAH-38 Goshawk**, a custom light
-attack helicopter addon for [Nuclear Option](https://store.steampowered.com/),
-built on the Blueprinter mod framework.
+This repository contains the C# plugin source (the Harmony-patch behaviour
+code, run under BepInEx) for the **LAH-38 Goshawk**, a custom light attack
+helicopter addon for [Nuclear Option](https://store.steampowered.com/), built
+on the Blueprinter mod framework. It is also where packaged releases are
+published (see [Releases](../../releases)) — source and release live
+together in one place.
 
 It is published to satisfy [NOMM](https://github.com/) (Nuclear Option Mod
 Manager) catalog policy, which requires that any mod shipping a custom DLL
@@ -21,23 +23,15 @@ make that DLL's source open-source or source-available:
   cockpit instruments/MFD pages, weapon ballistics and salvo logic, and a
   development-only telemetry overlay (compiled out of release builds unless
   explicitly opted in).
-
-## What's NOT here (maintained privately)
-
-- The 3D model, materials, and the Unity-side authoring/build pipeline that
-  produces the aircraft's `.nobp` blueprint.
-- The full day-by-day development history, design dockets, and internal
-  test/deploy tooling. Code comments in this source do reference some of
-  that internal process (ticket IDs, internal doc filenames, internal test
-  script names) as provenance for *why* a given patch exists; those
-  referenced documents and scripts are not included in this repository.
+- Packaged releases under [Releases](../../releases), built directly from
+  this repository's own commit history, so the version embedded in the
+  shipped DLL always points at a commit you can check out here.
 
 ## Getting the packaged mod
 
-The built, installable release (`.zip`) is published separately at
-[`codyrm2014/nuclear-option-goshawk-releases`](https://github.com/codyrm2014/nuclear-option-goshawk-releases).
-This source repository exists for auditability/compliance, not as the
-distribution channel.
+Grab the latest `.zip` from [Releases](../../releases). It contains the
+compiled plugin DLL plus the Blueprinter `.nobp` blueprint and installs the
+same way any Blueprinter addon does.
 
 ## Building
 
